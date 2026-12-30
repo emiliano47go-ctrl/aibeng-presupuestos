@@ -298,7 +298,19 @@ function docHTML() {
     </div>
   </div>`;
 }
-function renderDoc() { $('docPreview').innerHTML = docHTML(); }
+function renderDoc() { $('docPreview').innerHTML = docHTML(); fitDoc(); }
+function fitDoc() {
+  const wrap = $('docPreview'), doc = $('docNode');
+  if (!doc) return;
+  doc.style.transform = 'none'; doc.style.marginBottom = '0';
+  const scale = Math.min(1, wrap.clientWidth / 800);
+  if (scale < 1) {
+    doc.style.transformOrigin = 'top left';
+    doc.style.transform = `scale(${scale})`;
+    doc.style.marginBottom = `${-(1 - scale) * doc.offsetHeight}px`;
+  }
+}
+window.addEventListener('resize', fitDoc);
 
 /* ---------- save & export ---------- */
 $('guardarBtn').onclick = () => {
@@ -316,7 +328,10 @@ $('guardarBtn').onclick = () => {
 
 async function docCanvas() {
   const node = $('docNode');
-  return await html2canvas(node, { scale: 2, backgroundColor: '#fff' });
+  node.style.transform = 'none'; node.style.marginBottom = '0';
+  const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#fff' });
+  fitDoc();
+  return canvas;
 }
 function fileName(ext) { return `Presupuesto_${current.numero}.${ext}`; }
 
