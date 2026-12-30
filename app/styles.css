@@ -63,6 +63,12 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color:
 .editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .editor-items-row { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding: 8px 0; gap: 8px; font-size: 14px; }
 .editor-items-row input { width: 60px; padding: 5px; }
+.check-row { flex-direction: row !important; align-items: center; gap: 8px !important; font-size: 14px !important; color: var(--black) !important; }
+.check-row input { width: auto; }
+.editor-form textarea { padding: 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; font-family: inherit; resize: vertical; }
+.sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sig-box { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--gray); }
+.sig-pad { width: 100%; height: 90px; border: 1px dashed #aaa; border-radius: 6px; background: #fafafa; touch-action: none; cursor: crosshair; }
 
 /* DOCUMENT PREVIEW — AIBENG professional invoice style */
 .doc { background: #fff; width: 800px; margin: 0 auto; padding: 44px 48px 36px; font-family: 'Segoe UI', Arial, sans-serif; color: #1f2937; position: relative; overflow: hidden; }
@@ -97,6 +103,17 @@ body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color:
 .doc-footer { margin-top: 40px; border-top: 1px solid #e2e8f0; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #94a3b8; }
 .doc-footer .aibeng { display: flex; align-items: center; gap: 6px; }
 .doc-footer .aibeng img { max-height: 18px; }
+
+/* firmas + confirmación */
+.doc-stamp { position: absolute; top: 90px; right: 40px; transform: rotate(8deg); border: 3px solid #0d9488; color: #0d9488; font-size: 15px; font-weight: 800; letter-spacing: 3px; padding: 6px 16px; border-radius: 6px; background: rgba(240,253,250,.85); }
+.doc-clausulas { margin-top: 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 12px 16px; }
+.doc-clausulas h4 { color: #0d9488; font-size: 10px; letter-spacing: 2.5px; margin-bottom: 6px; text-transform: uppercase; }
+.doc-clausulas p { font-size: 12px; color: #334155; line-height: 1.7; white-space: pre-wrap; }
+.doc-signs { display: flex; gap: 40px; margin-top: 46px; }
+.doc-sign { flex: 1; text-align: center; }
+.doc-sign img { max-height: 60px; margin-bottom: -6px; }
+.doc-sign .line { border-top: 1px solid #0f172a; padding-top: 6px; font-size: 11px; color: #334155; letter-spacing: 1px; }
+.doc-sign .line small { display: block; color: #94a3b8; font-size: 10px; margin-top: 2px; letter-spacing: 0; }
 
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; padding: 12px 24px; border-radius: 8px; font-size: 14px; z-index: 99; }
 

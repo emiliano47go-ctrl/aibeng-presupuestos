@@ -195,7 +195,7 @@ function renderPresList() {
     const c = db.clientes.find(x => x.id === p.clienteId);
     return `<div class="card">
       <div class="info"><b>${esc(p.numero)} — ${esc(c ? c.nombre : 'Consumidor Final')}</b>
-      <small>${esc(p.fecha)} · ${money(p.items.reduce((s, i) => s + i.cant * i.precio, 0))}</small></div>
+      <small>${esc(p.tipo || 'PRESUPUESTO')}${p.confirmado ? ' · ✓ CONFIRMADO' : ''} · ${esc(p.fecha)} · ${money(p.items.reduce((s, i) => s + i.cant * i.precio, 0))}</small></div>
       <div class="actions">
         <button class="btn btn-small btn-primary" onclick="openPres('${p.id}')">Abrir</button>
         <button class="btn btn-small btn-danger" onclick="delPres('${p.id}')">Eliminar</button>
@@ -213,7 +213,9 @@ $('nuevoPresBtn').onclick = () => {
     id: null,
     numero: 'P-' + String(db.settings.nextNum).padStart(8, '0'),
     fecha: new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' }),
-    clienteId: '', validezDias: 7, notas: 'Precios sujetos a modificación', items: []
+    clienteId: '', validezDias: 7, notas: 'Precios sujetos a modificación', items: [],
+    tipo: 'PRESUPUESTO', meses: 12, clausulas: '', confirmado: false, fechaConfirmado: '',
+    firmaEmisor: '', firmaCliente: ''
   };
   openEditor('Nuevo presupuesto');
 };
@@ -225,6 +227,11 @@ window.openPres = id => {
 
 function openEditor(title) {
   $('editorTitle').textContent = title;
+  $('pTipo').value = current.tipo || 'PRESUPUESTO';
+  $('pMeses').value = current.meses || 12;
+  $('pClausulas').value = current.clausulas || '';
+  $('pConfirmado').checked = !!current.confirmado;
+  $('contratoFields').classList.toggle('hidden', $('pTipo').value !== 'CONTRATO');
   $('pCliente').value = current.clienteId || '';
   $('pValidez').value = current.validezDias;
   $('pNotas').value = current.notas;
@@ -232,15 +239,58 @@ function openEditor(title) {
   document.querySelectorAll('.nav-tab').forEach(x => x.classList.remove('active'));
   $('view-editor').classList.remove('hidden');
   renderEditorItems(); renderDoc();
+  setTimeout(initSigPads, 50);
 }
 $('volverBtn').onclick = () => { document.querySelector('[data-view=presupuestos]').click(); renderPresList(); };
 
-['pCliente', 'pValidez', 'pNotas'].forEach(id => $(id).oninput = () => {
+['pCliente', 'pValidez', 'pNotas', 'pMeses', 'pClausulas'].forEach(id => $(id).oninput = () => {
   current.clienteId = $('pCliente').value;
   current.validezDias = parseInt($('pValidez').value) || 7;
   current.notas = $('pNotas').value;
+  current.meses = parseInt($('pMeses').value) || 0;
+  current.clausulas = $('pClausulas').value;
   renderDoc();
 });
+$('pTipo').onchange = () => {
+  current.tipo = $('pTipo').value;
+  $('contratoFields').classList.toggle('hidden', current.tipo !== 'CONTRATO');
+  renderDoc();
+};
+$('pConfirmado').onchange = () => {
+  current.confirmado = $('pConfirmado').checked;
+  current.fechaConfirmado = current.confirmado ? new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+  renderDoc();
+};
+
+/* ---------- signature pads ---------- */
+const sigData = {};
+function initSigPads() {
+  [['sigEmisor', 'firmaEmisor'], ['sigCliente', 'firmaCliente']].forEach(([padId, key]) => {
+    const cv = $(padId);
+    if (!cv) return;
+    const W = cv.offsetWidth || 300, H = 90;
+    if (cv.width !== W * 2) { cv.width = W * 2; cv.height = H * 2; }
+    const ctx = cv.getContext('2d');
+    ctx.scale(2, 2);
+    ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.strokeStyle = '#0f172a';
+    if (current[key]) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0, W, H); img.src = current[key]; }
+    sigData[padId] = { ctx, key, drawing: false };
+    if (cv._sigInit) return;
+    cv._sigInit = true;
+    const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); sigData[padId].drawing = true; const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); });
+    cv.addEventListener('pointermove', e => { if (!sigData[padId].drawing) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });
+    cv.addEventListener('pointerup', () => { sigData[padId].drawing = false; current[key] = cv.toDataURL('image/png'); renderDoc(); });
+  });
+  const s = db.settings;
+  const c = db.clientes.find(x => x.id === current.clienteId);
+  $('sigEmisorName').textContent = s.bizName || 'Emisor';
+  $('sigClienteName').textContent = c ? c.nombre : 'Cliente';
+}
+window.clearSig = padId => {
+  const cv = $(padId), d = sigData[padId];
+  if (d) { d.ctx.clearRect(0, 0, cv.width, cv.height); current[d.key] = ''; renderDoc(); }
+};
 $('addItemBtn').onclick = () => {
   const it = db.items.find(i => i.id === $('itemSelect').value); if (!it) return;
   const cant = parseInt($('itemCant').value) || 1;
@@ -272,8 +322,9 @@ function docHTML() {
         ${s.bizTel ? `<p>Tel: ${esc(s.bizTel)}</p>` : ''}
         ${s.bizCuit ? `<p>CUIT: ${esc(s.bizCuit)}</p>` : ''}</div>
     </div>
+    ${current.confirmado ? `<div class="doc-stamp">CONFIRMADO<br><small style="font-size:10px;letter-spacing:1px">${esc(current.fechaConfirmado)}</small></div>` : ''}
     <hr class="doc-rule">
-    <div class="doc-title-bar"><h2>PRESUPUESTO</h2><span class="num">N° ${esc(current.numero)} | ${esc(current.fecha)}</span></div>
+    <div class="doc-title-bar"><h2>${esc(current.tipo || 'PRESUPUESTO')}</h2><span class="num">N° ${esc(current.numero)} | ${esc(current.fecha)}</span></div>
     <div class="doc-cols">
       <div class="doc-box"><h4>CLIENTE</h4>
         <p><b>${esc(c ? c.nombre : 'Consumidor Final')}</b></p>
@@ -281,9 +332,11 @@ function docHTML() {
         ${c && c.logo ? `<img class="cl-logo" src="${c.logo}">` : ''}</div>
       <div class="doc-box"><h4>CONDICIONES</h4>
         <p>Validez: ${current.validezDias} días</p>
+        ${current.tipo === 'CONTRATO' && current.meses ? `<p>Duración: ${current.meses} meses</p>` : ''}
         <p>${esc(current.notas)}</p>
-        <p>Documento no fiscal — no válido como factura</p></div>
+        <p>${current.tipo === 'FACTURA' ? 'Documento no fiscal' : 'Documento no fiscal — no válido como factura'}</p></div>
     </div>
+    ${current.tipo === 'CONTRATO' && current.clausulas ? `<div class="doc-clausulas"><h4>CLÁUSULAS DEL CONTRATO</h4><p>${esc(current.clausulas)}</p></div>` : ''}
     <table class="doc-table">
       <tr><th>#</th><th>CÓDIGO</th><th>DESCRIPCIÓN</th><th class="r">CANT.</th><th class="r">P. UNIT.</th><th class="r">SUBTOTAL</th></tr>
       ${current.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.codigo)}</td><td>${esc(i.desc)}</td><td class="r">${i.cant}</td><td class="r">${money(i.precio)}</td><td class="r">${money(i.cant * i.precio)}</td></tr>`).join('')}
@@ -292,8 +345,18 @@ function docHTML() {
       <div class="doc-sub"><span>Subtotal</span><span>${money(total)}</span></div>
       <div class="doc-total"><span>TOTAL</span><span>${money(total)}</span></div>
     </div>
+    <div class="doc-signs">
+      <div class="doc-sign">
+        ${current.firmaEmisor ? `<img src="${current.firmaEmisor}">` : ''}
+        <div class="line">FIRMA — ${esc(s.bizName || 'Emisor')}<small>Nombre y aclaración / DNI</small></div>
+      </div>
+      <div class="doc-sign">
+        ${current.firmaCliente ? `<img src="${current.firmaCliente}">` : ''}
+        <div class="line">FIRMA — ${esc(c ? c.nombre : 'Cliente')}<small>Nombre y aclaración / DNI — conforme de conformidad</small></div>
+      </div>
+    </div>
     <div class="doc-footer">
-      <span>${esc(s.bizName || 'Mi Negocio')} — Presupuesto ${esc(current.numero)}</span>
+      <span>${esc(s.bizName || 'Mi Negocio')} — ${esc((current.tipo || 'PRESUPUESTO').toLowerCase())} ${esc(current.numero)}</span>
       <span class="aibeng">Powered by ${s.logoAibeng ? `<img src="${s.logoAibeng}">` : 'AIBENG'}</span>
     </div>
   </div>`;

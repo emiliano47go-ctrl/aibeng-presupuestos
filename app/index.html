@@ -52,11 +52,26 @@
     </div>
     <div class="editor-grid">
       <div class="editor-form">
+        <label>Tipo de documento
+          <select id="pTipo">
+            <option value="PRESUPUESTO">Presupuesto</option>
+            <option value="CONTRATO">Contrato</option>
+            <option value="FACTURA">Factura (no fiscal)</option>
+            <option value="ACUERDO">Acuerdo</option>
+          </select>
+        </label>
+        <div id="contratoFields" class="hidden">
+          <label>Duración del contrato (meses) <input id="pMeses" type="number" value="12" min="1"></label>
+          <label>Cláusulas / condiciones del contrato
+            <textarea id="pClausulas" rows="3" placeholder="Ej: mantenimiento mensual incluido, renovación automática..."></textarea>
+          </label>
+        </div>
         <label>Cliente
           <select id="pCliente"></select>
         </label>
         <label>Validez (días) <input id="pValidez" type="number" value="7" min="1"></label>
         <label>Notas / condiciones <input id="pNotas" type="text" placeholder="Precios sujetos a modificación"></label>
+        <label class="check-row"><input id="pConfirmado" type="checkbox"> Compra / trabajo confirmado</label>
         <h3>Ítems</h3>
         <div class="item-add">
           <select id="itemSelect"></select>
@@ -64,6 +79,19 @@
           <button id="addItemBtn" class="btn btn-primary btn-small">Agregar</button>
         </div>
         <div id="editorItems"></div>
+        <h3>Firmas</h3>
+        <div class="sig-grid">
+          <div class="sig-box">
+            <span>Firma — <b id="sigEmisorName">Emisor</b></span>
+            <canvas id="sigEmisor" class="sig-pad"></canvas>
+            <button class="btn btn-small btn-outline" type="button" onclick="clearSig('sigEmisor')">Borrar</button>
+          </div>
+          <div class="sig-box">
+            <span>Firma — <b id="sigClienteName">Cliente</b></span>
+            <canvas id="sigCliente" class="sig-pad"></canvas>
+            <button class="btn btn-small btn-outline" type="button" onclick="clearSig('sigCliente')">Borrar</button>
+          </div>
+        </div>
         <div class="editor-actions">
           <button id="guardarBtn" class="btn btn-primary">Guardar</button>
           <button id="pngBtn" class="btn">Descargar PNG</button>
