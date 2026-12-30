@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AIBENG Presupuestos</title>
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/html2canvas.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+</head>
+<body>
+
+<!-- ===== LOGIN ===== -->
+<div id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <h1>AIBENG</h1>
+    <p class="login-sub">Generador de Presupuestos</p>
+    <input id="loginUser" type="text" placeholder="Usuario" autocomplete="username">
+    <input id="loginPass" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <button id="loginBtn" class="btn btn-primary">Ingresar</button>
+    <p id="loginError" class="login-error hidden">Usuario o contraseña incorrectos</p>
+  </div>
+</div>
+
+<!-- ===== APP ===== -->
+<div id="appScreen" class="hidden">
+  <nav class="topnav">
+    <span class="brand">AIBENG Presupuestos</span>
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-view="presupuestos">Presupuestos</button>
+      <button class="nav-tab" data-view="clientes">Clientes</button>
+      <button class="nav-tab" data-view="productos">Productos / Trabajos</button>
+      <button class="nav-tab" data-view="config">Configuración</button>
+    </div>
+    <button id="logoutBtn" class="btn btn-small btn-outline">Salir</button>
+  </nav>
+
+  <!-- PRESUPUESTOS LIST -->
+  <section id="view-presupuestos" class="view">
+    <div class="view-header">
+      <h2>Presupuestos</h2>
+      <button id="nuevoPresBtn" class="btn btn-primary">+ Nuevo presupuesto</button>
+    </div>
+    <div id="presList" class="card-list"></div>
+  </section>
+
+  <!-- EDITOR -->
+  <section id="view-editor" class="view hidden">
+    <div class="view-header">
+      <h2 id="editorTitle">Nuevo presupuesto</h2>
+      <button class="btn btn-outline" id="volverBtn">← Volver</button>
+    </div>
+    <div class="editor-grid">
+      <div class="editor-form">
+        <label>Cliente
+          <select id="pCliente"></select>
+        </label>
+        <label>Validez (días) <input id="pValidez" type="number" value="7" min="1"></label>
+        <label>Notas / condiciones <input id="pNotas" type="text" placeholder="Precios sujetos a modificación"></label>
+        <h3>Ítems</h3>
+        <div class="item-add">
+          <select id="itemSelect"></select>
+          <input id="itemCant" type="number" value="1" min="1" style="width:70px">
+          <button id="addItemBtn" class="btn btn-primary btn-small">Agregar</button>
+        </div>
+        <div id="editorItems"></div>
+        <div class="editor-actions">
+          <button id="guardarBtn" class="btn btn-primary">Guardar</button>
+          <button id="pngBtn" class="btn">Descargar PNG</button>
+          <button id="pdfBtn" class="btn">Descargar PDF</button>
+          <button id="wspBtn" class="btn btn-wsp">WhatsApp</button>
+          <button id="mailBtn" class="btn">Correo</button>
+          <button id="printBtn" class="btn desktop-only">Imprimir</button>
+        </div>
+      </div>
+      <div class="editor-preview">
+        <div id="docPreview"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLIENTES -->
+  <section id="view-clientes" class="view hidden">
+    <div class="view-header"><h2>Clientes</h2></div>
+    <div class="form-card">
+      <input id="cNombre" type="text" placeholder="Nombre / negocio *">
+      <input id="cTel" type="tel" placeholder="Teléfono (WhatsApp)">
+      <input id="cEmail" type="email" placeholder="Email">
+      <div class="logo-field">
+        <span>Logo del cliente:</span>
+        <input id="cLogo" type="file" accept="image/*">
+        <img id="cLogoPrev" class="logo-prev hidden">
+      </div>
+      <button id="cGuardar" class="btn btn-primary">Guardar cliente</button>
+      <button id="cCancelar" class="btn btn-outline hidden">Cancelar edición</button>
+    </div>
+    <div id="clientesList" class="card-list"></div>
+  </section>
+
+  <!-- PRODUCTOS -->
+  <section id="view-productos" class="view hidden">
+    <div class="view-header"><h2>Productos / Trabajos</h2></div>
+    <div class="form-card">
+      <input id="iCodigo" type="text" placeholder="Código *">
+      <input id="iDesc" type="text" placeholder="Descripción *">
+      <input id="iPrecio" type="number" placeholder="Precio unitario *" min="0" step="0.01">
+      <button id="iGuardar" class="btn btn-primary">Guardar</button>
+      <button id="iCancelar" class="btn btn-outline hidden">Cancelar edición</button>
+    </div>
+    <div id="itemsList" class="card-list"></div>
+  </section>
+
+  <!-- CONFIG -->
+  <section id="view-config" class="view hidden">
+    <div class="view-header"><h2>Configuración</h2></div>
+    <div class="form-card">
+      <h3>Mi negocio</h3>
+      <input id="cfgNombre" type="text" placeholder="Nombre del negocio">
+      <input id="cfgTel" type="text" placeholder="Teléfono">
+      <input id="cfgCuit" type="text" placeholder="CUIT">
+      <div class="logo-field">
+        <span>Logo del negocio:</span>
+        <input id="cfgLogoBiz" type="file" accept="image/*">
+        <img id="cfgLogoBizPrev" class="logo-prev hidden">
+      </div>
+      <div class="logo-field">
+        <span>Logo AIBENG (pie "Powered by"):</span>
+        <input id="cfgLogoAibeng" type="file" accept="image/*">
+        <img id="cfgLogoAibengPrev" class="logo-prev hidden">
+      </div>
+      <button id="cfgGuardar" class="btn btn-primary">Guardar configuración</button>
+    </div>
+    <div class="form-card">
+      <h3>Seguridad</h3>
+      <input id="cfgPass1" type="password" placeholder="Nueva contraseña">
+      <input id="cfgPass2" type="password" placeholder="Repetir contraseña">
+      <button id="cfgPassBtn" class="btn">Cambiar contraseña</button>
+    </div>
+    <div class="form-card">
+      <h3>Datos</h3>
+      <button id="exportBtn" class="btn">Exportar respaldo (JSON)</button>
+      <input id="importFile" type="file" accept=".json">
+    </div>
+  </section>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AIBENG Presupuestos</string>
+    <string name="title_activity_main">AIBENG Presupuestos</string>
+    <string name="package_name">com.aibeng.presupuestos</string>
+    <string name="custom_url_scheme">com.aibeng.presupuestos</string>
+</resources>

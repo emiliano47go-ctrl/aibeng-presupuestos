@@ -1,0 +1,8 @@
+{
+  "appId": "com.aibeng.presupuestos",
+  "appName": "AIBENG Presupuestos",
+  "webDir": "app",
+  "android": {
+    "allowMixedContent": true
+  }
+}

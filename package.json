@@ -1,0 +1,49 @@
+{
+  "name": "aibeng-presupuestos",
+  "version": "1.0.0",
+  "description": "AIBENG Presupuestos - Generador de presupuestos",
+  "main": "main.js",
+  "author": "AIBENG",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish=never"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
+    "electron": "^27.0.0",
+    "electron-builder": "^24.6.4",
+    "png-to-ico": "^3.0.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/share": "^6.0.3",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^2.5.1"
+  },
+  "build": {
+    "appId": "com.aibeng.presupuestos",
+    "productName": "AIBENG Presupuestos",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "deleteAppDataOnUninstall": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "AIBENG Presupuestos Setup ${version}.exe"
+    }
+  }
+}

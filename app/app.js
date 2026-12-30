@@ -1,0 +1,364 @@
+/* AIBENG Presupuestos — app logic */
+const $ = id => document.getElementById(id);
+const DB_KEY = 'aibeng_presupuestos_db_v1';
+const AUTH_KEY = 'aibeng_presupuestos_auth';
+const DEFAULT_USER = 'EmilianoGomezCEO';
+const DEFAULT_PASS = 'Aibeng2027';
+
+/* ---------- storage ---------- */
+function loadDB() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return {
+    settings: { bizName: '', bizTel: '', bizCuit: '', logoBiz: '', logoAibeng: '', nextNum: 1, user: DEFAULT_USER, pass: DEFAULT_PASS },
+    clientes: [], items: [], presupuestos: []
+  };
+}
+let db = loadDB();
+const save = () => localStorage.setItem(DB_KEY, JSON.stringify(db));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const money = n => '$ ' + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2500);
+}
+
+function fileToDataURL(input, cb) {
+  const f = input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => cb(e.target.result);
+  r.readAsDataURL(f);
+}
+
+/* ---------- auth ---------- */
+function showApp() {
+  $('loginScreen').classList.add('hidden');
+  $('appScreen').classList.remove('hidden');
+  renderAll();
+}
+function tryLogin() {
+  const u = $('loginUser').value.trim(), p = $('loginPass').value;
+  if (u === db.settings.user && p === db.settings.pass) {
+    sessionStorage.setItem(AUTH_KEY, '1');
+    showApp();
+  } else $('loginError').classList.remove('hidden');
+}
+$('loginBtn').onclick = tryLogin;
+$('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
+$('logoutBtn').onclick = () => { sessionStorage.removeItem(AUTH_KEY); location.reload(); };
+if (sessionStorage.getItem(AUTH_KEY) === '1') showApp();
+
+/* ---------- navigation ---------- */
+document.querySelectorAll('.nav-tab').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.nav-tab').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+  $('view-' + b.dataset.view).classList.remove('hidden');
+});
+if (navigator.userAgent.includes('Android')) {
+  document.querySelectorAll('.desktop-only').forEach(el => el.classList.add('hidden'));
+}
+
+/* ---------- clientes ---------- */
+let editClienteId = null, cLogoData = '';
+$('cLogo').onchange = () => fileToDataURL($('cLogo'), d => { cLogoData = d; $('cLogoPrev').src = d; $('cLogoPrev').classList.remove('hidden'); });
+$('cGuardar').onclick = () => {
+  const nombre = $('cNombre').value.trim();
+  if (!nombre) return toast('El nombre es obligatorio');
+  const data = { nombre, tel: $('cTel').value.trim(), email: $('cEmail').value.trim(), logo: cLogoData };
+  if (editClienteId) Object.assign(db.clientes.find(c => c.id === editClienteId), data);
+  else db.clientes.push({ id: uid(), ...data });
+  save(); resetClienteForm(); renderClientes(); renderClienteSelect(); toast('Cliente guardado');
+};
+$('cCancelar').onclick = resetClienteForm;
+function resetClienteForm() {
+  editClienteId = null; cLogoData = '';
+  ['cNombre', 'cTel', 'cEmail'].forEach(i => $(i).value = '');
+  $('cLogo').value = ''; $('cLogoPrev').classList.add('hidden'); $('cCancelar').classList.add('hidden');
+}
+function renderClientes() {
+  $('clientesList').innerHTML = db.clientes.map(c => `
+    <div class="card">
+      ${c.logo ? `<img src="${c.logo}" style="max-height:40px;max-width:60px">` : ''}
+      <div class="info"><b>${esc(c.nombre)}</b><small>${esc(c.tel)} ${esc(c.email)}</small></div>
+      <div class="actions">
+        <button class="btn btn-small" onclick="editCliente('${c.id}')">Editar</button>
+        <button class="btn btn-small btn-danger" onclick="delCliente('${c.id}')">Eliminar</button>
+      </div>
+    </div>`).join('') || '<p style="color:#888">Sin clientes todavía.</p>';
+}
+window.editCliente = id => {
+  const c = db.clientes.find(x => x.id === id); if (!c) return;
+  editClienteId = id; cLogoData = c.logo || '';
+  $('cNombre').value = c.nombre; $('cTel').value = c.tel; $('cEmail').value = c.email;
+  if (c.logo) { $('cLogoPrev').src = c.logo; $('cLogoPrev').classList.remove('hidden'); }
+  $('cCancelar').classList.remove('hidden');
+  document.querySelector('[data-view=clientes]').click();
+};
+window.delCliente = id => {
+  if (!confirm('¿Eliminar cliente?')) return;
+  db.clientes = db.clientes.filter(c => c.id !== id); save(); renderClientes(); renderClienteSelect();
+};
+
+/* ---------- productos ---------- */
+let editItemId = null;
+$('iGuardar').onclick = () => {
+  const codigo = $('iCodigo').value.trim(), desc = $('iDesc').value.trim(), precio = parseFloat($('iPrecio').value);
+  if (!codigo || !desc || isNaN(precio)) return toast('Completá código, descripción y precio');
+  const data = { codigo, desc, precio };
+  if (editItemId) Object.assign(db.items.find(i => i.id === editItemId), data);
+  else db.items.push({ id: uid(), ...data });
+  save(); resetItemForm(); renderItems(); renderItemSelect(); toast('Guardado');
+};
+$('iCancelar').onclick = resetItemForm;
+function resetItemForm() {
+  editItemId = null;
+  ['iCodigo', 'iDesc', 'iPrecio'].forEach(i => $(i).value = '');
+  $('iCancelar').classList.add('hidden');
+}
+function renderItems() {
+  $('itemsList').innerHTML = db.items.map(i => `
+    <div class="card">
+      <div class="info"><b>${esc(i.codigo)} — ${esc(i.desc)}</b><small>${money(i.precio)}</small></div>
+      <div class="actions">
+        <button class="btn btn-small" onclick="editItem('${i.id}')">Editar</button>
+        <button class="btn btn-small btn-danger" onclick="delItem('${i.id}')">Eliminar</button>
+      </div>
+    </div>`).join('') || '<p style="color:#888">Sin productos/trabajos todavía.</p>';
+}
+window.editItem = id => {
+  const i = db.items.find(x => x.id === id); if (!i) return;
+  editItemId = id;
+  $('iCodigo').value = i.codigo; $('iDesc').value = i.desc; $('iPrecio').value = i.precio;
+  $('iCancelar').classList.remove('hidden');
+  document.querySelector('[data-view=productos]').click();
+};
+window.delItem = id => {
+  if (!confirm('¿Eliminar?')) return;
+  db.items = db.items.filter(i => i.id !== id); save(); renderItems(); renderItemSelect();
+};
+
+/* ---------- config ---------- */
+function renderConfig() {
+  $('cfgNombre').value = db.settings.bizName; $('cfgTel').value = db.settings.bizTel; $('cfgCuit').value = db.settings.bizCuit;
+  if (db.settings.logoBiz) { $('cfgLogoBizPrev').src = db.settings.logoBiz; $('cfgLogoBizPrev').classList.remove('hidden'); }
+  if (db.settings.logoAibeng) { $('cfgLogoAibengPrev').src = db.settings.logoAibeng; $('cfgLogoAibengPrev').classList.remove('hidden'); }
+}
+$('cfgLogoBiz').onchange = () => fileToDataURL($('cfgLogoBiz'), d => { db.settings.logoBiz = d; $('cfgLogoBizPrev').src = d; $('cfgLogoBizPrev').classList.remove('hidden'); });
+$('cfgLogoAibeng').onchange = () => fileToDataURL($('cfgLogoAibeng'), d => { db.settings.logoAibeng = d; $('cfgLogoAibengPrev').src = d; $('cfgLogoAibengPrev').classList.remove('hidden'); });
+$('cfgGuardar').onclick = () => {
+  db.settings.bizName = $('cfgNombre').value.trim();
+  db.settings.bizTel = $('cfgTel').value.trim();
+  db.settings.bizCuit = $('cfgCuit').value.trim();
+  save(); toast('Configuración guardada');
+};
+$('cfgPassBtn').onclick = () => {
+  const p1 = $('cfgPass1').value, p2 = $('cfgPass2').value;
+  if (!p1 || p1 !== p2) return toast('Las contraseñas no coinciden');
+  db.settings.pass = p1; save();
+  $('cfgPass1').value = $('cfgPass2').value = '';
+  toast('Contraseña actualizada');
+};
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'respaldo-presupuestos.json'; a.click();
+};
+$('importFile').onchange = () => {
+  const f = $('importFile').files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    try { db = JSON.parse(e.target.result); save(); renderAll(); toast('Respaldo importado'); }
+    catch { toast('Archivo inválido'); }
+  };
+  r.readAsText(f);
+};
+
+/* ---------- presupuestos ---------- */
+let current = null; // {id?, numero, fecha, clienteId, validezDias, notas, items:[{codigo,desc,cant,precio}]}
+
+function renderClienteSelect() {
+  $('pCliente').innerHTML = '<option value="">Consumidor Final</option>' +
+    db.clientes.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+}
+function renderItemSelect() {
+  $('itemSelect').innerHTML = db.items.map(i => `<option value="${i.id}">${esc(i.codigo)} — ${esc(i.desc)} (${money(i.precio)})</option>`).join('') || '<option value="">(cargá productos primero)</option>';
+}
+
+function renderPresList() {
+  $('presList').innerHTML = db.presupuestos.slice().reverse().map(p => {
+    const c = db.clientes.find(x => x.id === p.clienteId);
+    return `<div class="card">
+      <div class="info"><b>${esc(p.numero)} — ${esc(c ? c.nombre : 'Consumidor Final')}</b>
+      <small>${esc(p.fecha)} · ${money(p.items.reduce((s, i) => s + i.cant * i.precio, 0))}</small></div>
+      <div class="actions">
+        <button class="btn btn-small btn-primary" onclick="openPres('${p.id}')">Abrir</button>
+        <button class="btn btn-small btn-danger" onclick="delPres('${p.id}')">Eliminar</button>
+      </div>
+    </div>`;
+  }).join('') || '<p style="color:#888">Sin presupuestos todavía.</p>';
+}
+window.delPres = id => {
+  if (!confirm('¿Eliminar presupuesto?')) return;
+  db.presupuestos = db.presupuestos.filter(p => p.id !== id); save(); renderPresList();
+};
+
+$('nuevoPresBtn').onclick = () => {
+  current = {
+    id: null,
+    numero: 'P-' + String(db.settings.nextNum).padStart(8, '0'),
+    fecha: new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' }),
+    clienteId: '', validezDias: 7, notas: 'Precios sujetos a modificación', items: []
+  };
+  openEditor('Nuevo presupuesto');
+};
+window.openPres = id => {
+  const p = db.presupuestos.find(x => x.id === id); if (!p) return;
+  current = JSON.parse(JSON.stringify(p));
+  openEditor('Presupuesto ' + p.numero);
+};
+
+function openEditor(title) {
+  $('editorTitle').textContent = title;
+  $('pCliente').value = current.clienteId || '';
+  $('pValidez').value = current.validezDias;
+  $('pNotas').value = current.notas;
+  document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+  document.querySelectorAll('.nav-tab').forEach(x => x.classList.remove('active'));
+  $('view-editor').classList.remove('hidden');
+  renderEditorItems(); renderDoc();
+}
+$('volverBtn').onclick = () => { document.querySelector('[data-view=presupuestos]').click(); renderPresList(); };
+
+['pCliente', 'pValidez', 'pNotas'].forEach(id => $(id).oninput = () => {
+  current.clienteId = $('pCliente').value;
+  current.validezDias = parseInt($('pValidez').value) || 7;
+  current.notas = $('pNotas').value;
+  renderDoc();
+});
+$('addItemBtn').onclick = () => {
+  const it = db.items.find(i => i.id === $('itemSelect').value); if (!it) return;
+  const cant = parseInt($('itemCant').value) || 1;
+  const ex = current.items.find(x => x.codigo === it.codigo);
+  if (ex) ex.cant += cant; else current.items.push({ codigo: it.codigo, desc: it.desc, cant, precio: it.precio });
+  renderEditorItems(); renderDoc();
+};
+function renderEditorItems() {
+  $('editorItems').innerHTML = current.items.map((i, idx) => `
+    <div class="editor-items-row">
+      <span style="flex:1">${esc(i.codigo)} — ${esc(i.desc)}</span>
+      <input type="number" min="1" value="${i.cant}" onchange="setCant(${idx},this.value)">
+      <span>${money(i.cant * i.precio)}</span>
+      <button class="btn btn-small btn-danger" onclick="delLine(${idx})">×</button>
+    </div>`).join('');
+}
+window.setCant = (idx, v) => { current.items[idx].cant = Math.max(1, parseInt(v) || 1); renderEditorItems(); renderDoc(); };
+window.delLine = idx => { current.items.splice(idx, 1); renderEditorItems(); renderDoc(); };
+
+/* ---------- document render ---------- */
+function docHTML() {
+  const s = db.settings;
+  const c = db.clientes.find(x => x.id === current.clienteId);
+  const total = current.items.reduce((sum, i) => sum + i.cant * i.precio, 0);
+  return `<div class="doc" id="docNode">
+    <div class="doc-header">
+      ${s.logoBiz ? `<img class="doc-logo" src="${s.logoBiz}">` : '<div></div>'}
+      <div class="doc-biz"><h1>${esc(s.bizName || 'Mi Negocio')}</h1>
+        ${s.bizTel ? `<p>Tel: ${esc(s.bizTel)}</p>` : ''}
+        ${s.bizCuit ? `<p>CUIT: ${esc(s.bizCuit)}</p>` : ''}</div>
+    </div>
+    <hr class="doc-rule">
+    <div class="doc-title-bar"><h2>PRESUPUESTO</h2><span class="num">N° ${esc(current.numero)} | ${esc(current.fecha)}</span></div>
+    <div class="doc-cols">
+      <div class="doc-box"><h4>CLIENTE</h4>
+        <p><b>${esc(c ? c.nombre : 'Consumidor Final')}</b></p>
+        ${c && c.tel ? `<p>Tel: ${esc(c.tel)}</p>` : ''}
+        ${c && c.logo ? `<img class="cl-logo" src="${c.logo}">` : ''}</div>
+      <div class="doc-box"><h4>CONDICIONES</h4>
+        <p>Validez: ${current.validezDias} días</p>
+        <p>${esc(current.notas)}</p>
+        <p>Documento no fiscal — no válido como factura</p></div>
+    </div>
+    <table class="doc-table">
+      <tr><th>#</th><th>CÓDIGO</th><th>DESCRIPCIÓN</th><th class="r">CANT.</th><th class="r">P. UNIT.</th><th class="r">SUBTOTAL</th></tr>
+      ${current.items.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.codigo)}</td><td>${esc(i.desc)}</td><td class="r">${i.cant}</td><td class="r">${money(i.precio)}</td><td class="r">${money(i.cant * i.precio)}</td></tr>`).join('')}
+    </table>
+    <div class="doc-totals">
+      <div class="doc-sub"><span>Subtotal</span><span>${money(total)}</span></div>
+      <div class="doc-total"><span>TOTAL</span><span>${money(total)}</span></div>
+    </div>
+    <div class="doc-footer">
+      <span>${esc(s.bizName || 'Mi Negocio')} — Presupuesto ${esc(current.numero)}</span>
+      <span class="aibeng">Powered by ${s.logoAibeng ? `<img src="${s.logoAibeng}">` : 'AIBENG'}</span>
+    </div>
+  </div>`;
+}
+function renderDoc() { $('docPreview').innerHTML = docHTML(); }
+
+/* ---------- save & export ---------- */
+$('guardarBtn').onclick = () => {
+  if (!current.items.length) return toast('Agregá al menos un ítem');
+  if (current.id) {
+    const i = db.presupuestos.findIndex(p => p.id === current.id);
+    db.presupuestos[i] = current;
+  } else {
+    current.id = uid();
+    db.presupuestos.push(current);
+    db.settings.nextNum++;
+  }
+  save(); renderPresList(); toast('Presupuesto guardado');
+};
+
+async function docCanvas() {
+  const node = $('docNode');
+  return await html2canvas(node, { scale: 2, backgroundColor: '#fff' });
+}
+function fileName(ext) { return `Presupuesto_${current.numero}.${ext}`; }
+
+$('pngBtn').onclick = async () => {
+  const canvas = await docCanvas();
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png'); a.download = fileName('png'); a.click();
+};
+$('pdfBtn').onclick = async () => {
+  const canvas = await docCanvas();
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p', 'mm', 'a4');
+  const w = 190, h = canvas.height * w / canvas.width;
+  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 10, 10, w, Math.min(h, 277));
+  pdf.save(fileName('pdf'));
+};
+$('printBtn').onclick = () => window.print();
+$('wspBtn').onclick = async () => {
+  const c = db.clientes.find(x => x.id === current.clienteId);
+  const txt = encodeURIComponent(`${db.settings.bizName || 'Presupuesto'} — Presupuesto ${current.numero}`);
+  let phone = c && c.tel ? c.tel.replace(/\D/g, '') : '';
+  if (phone && !phone.startsWith('54')) phone = '54' + phone;
+  // Try sharing the PNG via Web Share API (Android), else open wa.me
+  try {
+    const canvas = await docCanvas();
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    const file = new File([blob], fileName('png'), { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], text: `Presupuesto ${current.numero}` });
+      return;
+    }
+  } catch (e) {}
+  window.open(`https://wa.me/${phone}?text=${txt}`, '_blank');
+};
+$('mailBtn').onclick = () => {
+  const c = db.clientes.find(x => x.id === current.clienteId);
+  const subject = encodeURIComponent(`Presupuesto ${current.numero} — ${db.settings.bizName}`);
+  const body = encodeURIComponent(`Adjunto presupuesto ${current.numero}.\n\n(descargá el PDF/PNG y adjuntalo al correo)`);
+  location.href = `mailto:${c && c.email ? c.email : ''}?subject=${subject}&body=${body}`;
+};
+
+/* ---------- init ---------- */
+function renderAll() {
+  renderClientes(); renderItems(); renderClienteSelect(); renderItemSelect(); renderPresList(); renderConfig();
+}
