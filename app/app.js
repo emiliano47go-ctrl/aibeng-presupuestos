@@ -335,39 +335,114 @@ async function docCanvas() {
 }
 function fileName(ext) { return `Presupuesto_${current.numero}.${ext}`; }
 
-$('pngBtn').onclick = async () => {
-  const canvas = await docCanvas();
+const Cap = window.Capacitor;
+const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
+const Plugins = (Cap && Cap.Plugins) || {};
+
+async function canvasToBlob(canvas) {
+  return await new Promise(r => canvas.toBlob(r, 'image/png'));
+}
+function blobToBase64(blob) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+}
+// Guarda el archivo. En Android lo escribe a Documentos (visible) con fallback al
+// diálogo de compartir nativo; en PC/navegador usa descarga normal.
+async function saveFile(name, base64, mime) {
+  if (isNative && Plugins.Filesystem) {
+    try {
+      const r = await Plugins.Filesystem.writeFile({ path: name, data: base64, directory: 'DOCUMENTS', recursive: true });
+      toast('Guardado en Documentos: ' + name);
+      return r.uri;
+    } catch (e) {
+      const r = await Plugins.Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+      await Plugins.Share.share({ title: name, url: r.uri, dialogTitle: 'Guardar o compartir' });
+      return r.uri;
+    }
+  }
   const a = document.createElement('a');
-  a.href = canvas.toDataURL('image/png'); a.download = fileName('png'); a.click();
-};
-$('pdfBtn').onclick = async () => {
+  a.href = `data:${mime};base64,${base64}`;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+async function sharePNG() {
   const canvas = await docCanvas();
-  const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF('p', 'mm', 'a4');
-  const w = 190, h = canvas.height * w / canvas.width;
-  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 10, 10, w, Math.min(h, 277));
-  pdf.save(fileName('pdf'));
-};
-$('printBtn').onclick = () => window.print();
-$('wspBtn').onclick = async () => {
-  const c = db.clientes.find(x => x.id === current.clienteId);
-  const txt = encodeURIComponent(`${db.settings.bizName || 'Presupuesto'} — Presupuesto ${current.numero}`);
-  let phone = c && c.tel ? c.tel.replace(/\D/g, '') : '';
-  if (phone && !phone.startsWith('54')) phone = '54' + phone;
-  // Try sharing the PNG via Web Share API (Android), else open wa.me
+  const base64 = await blobToBase64(await canvasToBlob(canvas));
+  const name = fileName('png');
+  if (isNative && Plugins.Filesystem && Plugins.Share) {
+    const r = await Plugins.Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+    await Plugins.Share.share({
+      title: `Presupuesto ${current.numero}`,
+      text: `Presupuesto ${current.numero} — ${db.settings.bizName}`,
+      url: r.uri,
+      dialogTitle: 'Enviar presupuesto'
+    });
+    return;
+  }
+  // Web / Electron: intentar Web Share con archivo, si no descargar + wa.me
   try {
-    const canvas = await docCanvas();
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    const file = new File([blob], fileName('png'), { type: 'image/png' });
+    const file = new File([await canvasToBlob(canvas)], name, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file], text: `Presupuesto ${current.numero}` });
       return;
     }
   } catch (e) {}
-  window.open(`https://wa.me/${phone}?text=${txt}`, '_blank');
-};
-$('mailBtn').onclick = () => {
+  await saveFile(name, base64, 'image/png');
   const c = db.clientes.find(x => x.id === current.clienteId);
+  let phone = c && c.tel ? c.tel.replace(/\D/g, '') : '';
+  if (phone && !phone.startsWith('54')) phone = '54' + phone;
+  const txt = encodeURIComponent(
+    `*${db.settings.bizName || 'Presupuesto'}*\n` +
+    `Presupuesto N° ${current.numero}\n` +
+    current.items.map((i, n) => `${n + 1}. ${i.codigo} ${i.desc} x${i.cant} — ${money(i.cant * i.precio)}`).join('\n') +
+    `\n*TOTAL: ${money(current.items.reduce((s, i) => s + i.cant * i.precio, 0))}*`
+  );
+  window.open(`https://wa.me/${phone}?text=${txt}`, '_blank');
+  toast('Imagen descargada — adjuntala en WhatsApp');
+}
+
+$('pngBtn').onclick = async () => {
+  try {
+    const base64 = await blobToBase64(await canvasToBlob(await docCanvas()));
+    await saveFile(fileName('png'), base64, 'image/png');
+  } catch (e) { toast('Error al generar PNG: ' + e.message); }
+};
+$('pdfBtn').onclick = async () => {
+  try {
+    const canvas = await docCanvas();
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const w = 190, h = canvas.height * w / canvas.width;
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 10, 10, w, Math.min(h, 277));
+    const base64 = pdf.output('datauristring').split(',')[1];
+    await saveFile(fileName('pdf'), base64, 'application/pdf');
+  } catch (e) { toast('Error al generar PDF: ' + e.message); }
+};
+$('printBtn').onclick = () => window.print();
+$('wspBtn').onclick = async () => {
+  try { await sharePNG(); } catch (e) { toast('Error al compartir: ' + e.message); }
+};
+$('mailBtn').onclick = async () => {
+  const c = db.clientes.find(x => x.id === current.clienteId);
+  if (isNative && Plugins.Filesystem && Plugins.Share) {
+    try {
+      const base64 = await blobToBase64(await canvasToBlob(await docCanvas()));
+      const r = await Plugins.Filesystem.writeFile({ path: fileName('png'), data: base64, directory: 'CACHE' });
+      await Plugins.Share.share({
+        title: `Presupuesto ${current.numero}`,
+        text: `Presupuesto ${current.numero} — ${db.settings.bizName}`,
+        url: r.uri,
+        dialogTitle: 'Enviar por correo'
+      });
+    } catch (e) { toast('Error: ' + e.message); }
+    return;
+  }
   const subject = encodeURIComponent(`Presupuesto ${current.numero} — ${db.settings.bizName}`);
   const body = encodeURIComponent(`Adjunto presupuesto ${current.numero}.\n\n(descargá el PDF/PNG y adjuntalo al correo)`);
   location.href = `mailto:${c && c.email ? c.email : ''}?subject=${subject}&body=${body}`;
